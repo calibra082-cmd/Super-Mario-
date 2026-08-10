@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Plataforma Modern Retro - Cortex Edition</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@600&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05070f;
+            font-family: 'Rajdhani', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Container Principal do Jogo com Efeito Glow */
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            height: 100vh;
+            max-height: 540px;
+            background: linear-gradient(180deg, #0d1b2a 0%, #1b263b 70%, #415a77 100%);
+            box-shadow: 0 0 50px rgba(0, 230, 255, 0.25);
+            border: 1px solid rgba(0, 230, 255, 0.3);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            image-rendering: crisp-edges;
+        }
+
+        /* HUD - Glassmorphism Moderno */
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            color: #00e6ff;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.1rem;
+            text-shadow: 0 0 10px rgba(0, 230, 255, 0.5);
+            background: rgba(10, 11, 16, 0.6);
+            backdrop-filter: blur(8px);
+            padding: 8px 18px;
+            border-radius: 6px;
+            border: 1px solid rgba(0, 230, 255, 0.2);
+            z-index: 10;
+        }
+
+        /* Botão Tela Cheia */
+        #fullscreen-btn {
+            position: absolute;
+            top: 18px;
+            right: 25px;
+            background: rgba(0, 230, 255, 0.1);
+            color: #00e6ff;
+            border: 1px solid #00e6ff;
+            padding: 4px 10px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.75rem;
+            cursor: pointer;
+            z-index: 20;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        #fullscreen-btn:hover {
+            background: #00e6ff;
+            color: #000;
+            box-shadow: 0 0 12px #00e6ff;
+        }
+
+        /* Controles Touch Flutuantes (Celular/Tablet) */
+        #touch-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            height: 100px;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 25px;
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        .d-pad, .action-buttons {
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        .btn-touch {
+            width: 65px;
+            height: 65px;
+            background: rgba(0, 230, 255, 0.1);
+            border: 2px solid rgba(0, 230, 255, 0.5);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #00e6ff;
+            font-size: 1.5rem;
+            font-weight: bold;
+            touch-action: manipulation;
+            backdrop-filter: blur(6px);
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+            transition: all 0.1s;
+        }
+
+        .btn-touch:active {
+            background: rgba(0, 230, 255, 0.5);
+            color: #fff;
+            transform: scale(0.92);
+            box-shadow: 0 0 20px rgba(0, 230, 255, 0.8);
+        }
+
+        @media (min-width: 1025px) {
+            #touch-controls {
+                opacity: 0.2;
+                transition: opacity 0.3s;
+            }
+            #touch-controls:hover {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="hud">
+            <div>🪙 MOEDAS: <span id="coins-display">0</span></div>
+            <div>⚡ SCORE: <span id="score-display">0</span></div>
+        </div>
+        <button id="fullscreen-btn" onclick="toggleFullscreen()">📺 FULLSCREEN</button>
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Controles Touch On-Screen -->
+        <div id="touch-controls">
+            <div class="d-pad">
+                <div class="btn-touch" id="btn-left">◄</div>
+                <div class="btn-touch" id="btn-right">►</div>
+            </div>
+            <div class="action-buttons">
+                <div class="btn-touch" id="btn-jump" style="width: 75px; height: 75px;">▲</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Resolução Interna
+        canvas.width = 480;
+        canvas.height = 270;
+
+        // Configurações Globais
+        const GRAVITY = 0.45;
+        let score = 0;
+        let coins = 0;
+        let cameraX = 0;
+
+        const keys = { left: false, right: false, jump: false };
+
+        // --- CLASSE DO JOGADOR MODERNIZADO ---
+        class Player {
+            constructor() {
+                this.width = 16;
+                this.height = 22;
+                this.x = 50;
+                this.y = 100;
+                this.vx = 0;
+                this.vy = 0;
+                this.speed = 3.0;
+                this.jumpForce = -8.8;
+                this.grounded = false;
+                this.facing = 'right';
+            }
+
+            update(platforms, blocks) {
+                if (keys.left) {
+                    this.vx = -this.speed;
+                    this.facing = 'left';
+                } else if (keys.right) {
+                    this.vx = this.speed;
+                    this.facing = 'right';
+                } else {
+                    this.vx *= 0.82;
+                }
+
+                if (keys.jump && this.grounded) {
+                    this.vy = this.jumpForce;
+                    this.grounded = false;
+                }
+
+                this.vy += GRAVITY;
+
+                // Movimento X e Colisão
+                this.x += this.vx;
+                this.checkHorizontalCollisions(platforms.concat(blocks));
+
+                // Movimento Y e Colisão
+                this.y += this.vy;
+                this.grounded = false;
+                this.checkVerticalCollisions(platforms.concat(blocks));
+
+                // Queda no Vazio
+                if (this.y > canvas.height + 50) {
+                    this.reset();
+                }
+            }
+
+            checkHorizontalCollisions(objects) {
+                for (let obj of objects) {
+                    if (this.collidesWith(obj)) {
+                        if (this.vx > 0) this.x = obj.x - this.width;
+                        if (this.vx < 0) this.x = obj.x + obj.width;
+                    }
+                }
+            }
+
+            checkVerticalCollisions(objects) {
+                for (let obj of objects) {
+                    if (this.collidesWith(obj)) {
+                        if (this.vy > 0) {
+                            this.y = obj.y - this.height;
+                            this.vy = 0;
+                            this.grounded = true;
+                        } else if (this.vy < 0) {
+                            this.y = obj.y + obj.height;
+                            this.vy = 0;
+                            if (obj.hit) obj.hit();
+                        }
+                    }
+                }
+            }
+
+            collidesWith(obj) {
+                return this.x < obj.x + obj.width &&
+                       this.x + this.width > obj.x &&
+                       this.y < obj.y + obj.height &&
+                       this.y + this.height > obj.y;
+            }
+
+            reset() {
+                this.x = 50;
+                this.y = 100;
+                this.vx = 0;
+                this.vy = 0;
+                cameraX = 0;
+            }
+
+            draw() {
+                // Sombra do Personagem
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.fillRect(this.x - cameraX + 2, this.y + this.height - 2, this.width - 4, 3);
+
+                // Corpo Moderno com Ciano/Neon
+                let gradient = ctx.createLinearGradient(this.x - cameraX, this.y, this.x - cameraX, this.y + this.height);
+                gradient.addColorStop(0, '#00e6ff');
+                gradient.addColorStop(1, '#0055ff');
+                ctx.fillStyle = gradient;
+                ctx.fillRect(this.x - cameraX, this.y, this.width, this.height);
+
+                // Visor / Olhos Neon
+                ctx.fillStyle = '#ffffff';
+                let eyeX = this.facing === 'right' ? this.x - cameraX + 10 : this.x - cameraX + 2;
+                ctx.fillRect(eyeX, this.y + 5, 4, 3);
+            }
+        }
+
+        // --- CLASSE DOS BLOCOS MODERNIZADOS ---
+        class Block {
+            constructor(x, y, type = 'question') {
+                this.x = x;
+                this.y = y;
+                this.width = 16;
+                this.height = 16;
+                this.type = type;
+                this.active = true;
+                this.bounceY = 0;
+            }
+
+            hit() {
+                if (this.type === 'question' && this.active) {
+                    this.active = false;
+                    coins += 1;
+                    score += 150;
+                    this.bounceY = -4;
+                    document.getElementById('coins-display').innerText = coins;
+                    document.getElementById('score-display').innerText = score;
+                }
+            }
+
+            draw() {
+                if (this.bounceY < 0) this.bounceY += 0.5;
+
+                let drawY = this.y + this.bounceY;
+
+                if (this.type === 'ground') {
+                    // Chão Futurista / Metálico
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(this.x - cameraX, drawY, this.width, this.height);
+                    ctx.fillStyle = '#00e6ff';
+                    ctx.fillRect(this.x - cameraX, drawY, this.width, 2); // Linha Guia Neon
+                } else if (this.type === 'question') {
+                    ctx.fillStyle = this.active ? '#ffb703' : '#334155';
+                    ctx.fillRect(this.x - cameraX, drawY, this.width, this.height);
+
+                    // Borda do Bloco
+                    ctx.strokeStyle = this.active ? '#fff' : '#475569';
+                    ctx.strokeRect(this.x - cameraX + 1, drawY + 1, this.width - 2, this.height - 2);
+
+                    if (this.active) {
+                        ctx.fillStyle = '#000';
+                        ctx.font = 'bold 10px Orbitron';
+                        ctx.fillText('?', this.x - cameraX + 5, drawY + 12);
+                    }
+                }
+            }
+        }
+
+        // --- CLASSE DOS INIMIGOS MODERNOS ---
+        class Enemy {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 16;
+                this.height = 16;
+                this.vx = -0.9;
+                this.alive = true;
+                this.pulse = 0;
+            }
+
+            update(platforms) {
+                if (!this.alive) return;
+
+                this.x += this.vx;
+                this.pulse += 0.1;
+
+                for (let obj of platforms) {
+                    if (this.x < obj.x + obj.width &&
+                        this.x + this.width > obj.x &&
+                        this.y < obj.y + obj.height &&
+                        this.y + this.height > obj.y) {
+                        this.vx *= -1;
+                    }
+                }
+            }
+
+            draw() {
+                if (!this.alive) return;
+
+                // Inimigo Vermelho Neon
+                ctx.fillStyle = '#ff0055';
+                ctx.fillRect(this.x - cameraX, this.y, this.width, this.height);
+
+                // Núcleo brilhante
+                ctx.fillStyle = '#ffffff';
+                let eyeOffset = Math.sin(this.pulse) * 1.5;
+                ctx.fillRect(this.x - cameraX + 4 + eyeOffset, this.y + 4, 3, 3);
+                ctx.fillRect(this.x - cameraX + 9 + eyeOffset, this.y + 4, 3, 3);
+            }
+        }
+
+        // --- ELEMENTOS DO MUNDO ---
+        const player = new Player();
+        const blocks = [];
+        const enemies = [];
+
+        // Construtor do Chão com Lógicas de Gaps
+        for (let i = 0; i < 150; i++) {
+            if ((i > 22 && i < 26) || (i > 65 && i < 69)) continue;
+            blocks.push(new Block(i * 16, canvas.height - 32, 'ground'));
+            blocks.push(new Block(i * 16, canvas.height - 16, 'ground'));
+        }
+
+        // Blocos Interativos
+        blocks.push(new Block(160, 170, 'question'));
+        blocks.push(new Block(200, 170, 'question'));
+        blocks.push(new Block(216, 170, 'question'));
+        blocks.push(new Block(350, 150, 'question'));
+        blocks.push(new Block(366, 150, 'question'));
+
+        // Inimigos
+        enemies.push(new Enemy(260, canvas.height - 48));
+        enemies.push(new Enemy(480, canvas.height - 48));
+
+        // --- LOOP PRINCIPAL DO JOGO ---
+        function gameLoop() {
+            player.update(blocks, []);
+
+            if (player.x - cameraX > canvas.width / 2) {
+                cameraX = player.x - canvas.width / 2;
+            }
+
+            enemies.forEach(enemy => {
+                enemy.update(blocks);
+                
+                if (enemy.alive && player.collidesWith(enemy)) {
+                    if (player.vy > 0 && player.y + player.height - player.vy <= enemy.y + 5) {
+                        enemy.alive = false;
+                        player.vy = -5.5;
+                        score += 250;
+                        document.getElementById('score-display').innerText = score;
+                    } else {
+                        player.reset();
+                    }
+                }
+            });
+
+            // Limpeza e Renderização
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Desenhar Estruturas
+            blocks.forEach(b => b.draw());
+            enemies.forEach(e => e.draw());
+            player.draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- CONTROLES DE TECLADO / TV / CONTROLE ---
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') keys.jump = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') keys.jump = false;
+        });
+
+        // --- CONTROLES TOUCH ---
+        const bindTouch = (id, keyName) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[keyName] = true; });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[keyName] = false; });
+            btn.addEventListener('mousedown', () => keys[keyName] = true);
+            btn.addEventListener('mouseup', () => keys[keyName] = false);
+        };
+
+        bindTouch('btn-left', 'left');
+        bindTouch('btn-right', 'right');
+        bindTouch('btn-jump', 'jump');
+
+        // Fullscreen
+        function toggleFullscreen() {
+            const elem = document.getElementById('game-container');
+            if (!document.fullscreenElement) {
+                if (elem.requestFullscreen) elem.requestFullscreen();
+                else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+
+        // Inicializar
+        gameLoop();
+    </script>
+</body>
+</html>
